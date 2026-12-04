@@ -19,8 +19,8 @@ A simple desktop audio player built with PyQt6. Search YouTube and stream audio 
 
 ## Windows 10/11
 
-1. Install Python from [python.org](https://www.python.org/downloads/windows/) and enable **Add python.exe to PATH** during setup.
-2. Install mpv and make sure its `libmpv` DLLs are available. You can use [Scoop](https://scoop.sh/) with `scoop install mpv`, or choose a build from the [mpv installation page](https://mpv.io/installation/).
+1. Install 64-bit Python from [python.org](https://www.python.org/downloads/windows/) and enable **Add python.exe to PATH** during setup.
+2. Install 64-bit mpv and its `libmpv` DLL. Keep the DLL beside `mpv.exe`; Python and mpv must have matching architectures. The regular Scoop `mpv` package supplies the player executable, so install a matching `libmpv` build separately if you use it. Windows builds are linked from the [mpv installation page](https://mpv.io/installation/).
 3. Run `run.bat` from the project folder (double-click it or launch it from Command Prompt).
 
 The launcher creates or repairs the `venv` virtual environment, installs the dependencies from `requirements.txt`, and starts the app. If mpv is missing, the app may open but audio playback will not work.
@@ -75,6 +75,8 @@ chmod +x run.sh
 
 Confirm mpv is installed (`mpv --version`) and that its `libmpv` library is available to the application. On Fedora, install it with `sudo dnf install mpv`; on Ubuntu or Linux Mint, use `sudo apt install mpv`.
 
+On Windows, install a 64-bit mpv build when using 64-bit Python (the usual python.org installer). Keep `mpv.exe` and its `mpv-1.dll`, `mpv-2.dll`, or `libmpv-2.dll` together; the app adds that folder to Windows' DLL search path automatically. The regular Scoop `mpv` package does not include `libmpv`, which must be installed separately. An architecture mismatch can produce `WinError 193` or a `libmpv` load error.
+
 ### `No module named 'PyQt6'` or another dependency is missing
 
 Run the platform launcher again (`run.sh` on Linux or `run.bat` on Windows) to install the dependencies. For a manual installation, run `pip install -r requirements.txt` inside the project’s virtual environment.
@@ -99,4 +101,4 @@ chmod +x run.sh
 - yt-dlp fetches audio stream URLs from YouTube; mpv plays them.
 - The application streams audio and does not download media files.
 - PyQt6 provides Windows packages, and yt-dlp requires Python 3.10 or newer. See the [PyQt6 package page](https://pypi.org/project/PyQt6/) and [yt-dlp dependency documentation](https://github.com/yt-dlp/yt-dlp#dependencies).
-- The Windows launcher is provided, but has not yet been verified on a Windows machine.
+- Windows DLL loading is prepared automatically from the directory containing the discovered mpv executable. Audio playback still requires a matching Python/mpv architecture.

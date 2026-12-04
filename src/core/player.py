@@ -7,15 +7,36 @@ import subprocess
 import shutil
 from typing import Optional, Callable
 
-# Configurar locale ANTES de importar mpv
-# Esto soluciona el error "non-C locale detected"
-os.environ['LC_ALL'] = 'C'
-os.environ['LANG'] = 'C'
+# mpv's locale workaround applies to Unix. On Windows, setting POSIX locale
+# variables can confuse native libraries and is unnecessary.
+if sys.platform != 'win32':
+    os.environ['LC_ALL'] = 'C'
+    os.environ['LANG'] = 'C'
 
 # Variable global para tracking de disponibilidad
 MPV_AVAILABLE = False
 MPV_ERROR = None
 MPV_BINARY_PATH = None
+_MPV_DLL_DIRECTORY = None
+
+
+def _prepare_windows_mpv_dlls(mpv_path):
+    """Make an installed mpv build's DLLs visible to python-mpv on Windows."""
+    global _MPV_DLL_DIRECTORY
+    if sys.platform != 'win32' or not mpv_path:
+        return
+
+    mpv_dir = os.path.dirname(os.path.abspath(mpv_path))
+    if mpv_dir and mpv_dir not in os.environ.get('PATH', '').split(os.pathsep):
+        os.environ['PATH'] = mpv_dir + os.pathsep + os.environ.get('PATH', '')
+
+    # Python 3.8+ uses stricter DLL search rules; keep the directory handle
+    # alive for as long as libmpv may be loaded.
+    if hasattr(os, 'add_dll_directory') and os.path.isdir(mpv_dir):
+        try:
+            _MPV_DLL_DIRECTORY = os.add_dll_directory(mpv_dir)
+        except OSError:
+            pass
 
 
 def find_mpv_binary():
@@ -23,9 +44,19 @@ def find_mpv_binary():
     Encuentra el binario de mpv en el sistema
     Returns: (found: bool, path: str, error_msg: str)
     """
+    # A packaged Windows build carries its own mpv runtime beside the app.
+    # Check PyInstaller's extraction directory before consulting system PATH.
+    if sys.platform == 'win32':
+        bundle_dir = getattr(sys, '_MEIPASS', None)
+        bundled_mpv = os.path.join(bundle_dir, 'mpv.exe') if bundle_dir else None
+        if bundled_mpv and os.path.isfile(bundled_mpv):
+            return True, bundled_mpv, None
+
     # 1. Verificar si mpv está en PATH
     mpv_path = shutil.which('mpv')
-    if mpv_path:
+    # Scoop exposes a .com shim on PATH, while its real executable and
+    # libmpv DLLs live under apps\mpv\current. Prefer that real executable.
+    if mpv_path and not (sys.platform == 'win32' and mpv_path.lower().endswith('.com')):
         return True, mpv_path, None
     
     # 2. Buscar en ubicaciones comunes según el sistema operativo
@@ -49,6 +80,9 @@ def find_mpv_binary():
         for path in common_paths:
             if os.path.exists(path):
                 return True, path, None
+
+        if mpv_path:
+            return True, mpv_path, None
         
         error_msg = """
 mpv no encontrado en Windows.
@@ -130,8 +164,9 @@ def verify_mpv_works(mpv_path):
     try:
         # Configurar locale para el subproceso también
         env = os.environ.copy()
-        env['LC_ALL'] = 'C'
-        env['LANG'] = 'C'
+        if sys.platform != 'win32':
+            env['LC_ALL'] = 'C'
+            env['LANG'] = 'C'
         
         result = subprocess.run(
             [mpv_path, '--version'],
@@ -153,9 +188,7 @@ if mpv_found:
     if verify_mpv_works(MPV_BINARY_PATH):
         # En Windows, agregar el directorio de mpv al PATH
         if sys.platform == 'win32':
-            mpv_dir = os.path.dirname(MPV_BINARY_PATH)
-            if mpv_dir not in os.environ["PATH"]:
-                os.environ["PATH"] = mpv_dir + os.pathsep + os.environ["PATH"]
+            _prepare_windows_mpv_dlls(MPV_BINARY_PATH)
         
         # Ahora intentar importar python-mpv
         try:
@@ -415,8 +448,9 @@ if __name__ == "__main__":
             # Mostrar versión
             try:
                 env = os.environ.copy()
-                env['LC_ALL'] = 'C'
-                env['LANG'] = 'C'
+                if sys.platform != 'win32':
+                    env['LC_ALL'] = 'C'
+                    env['LANG'] = 'C'
                 result = subprocess.run(
                     [path, '--version'],
                     capture_output=True,
