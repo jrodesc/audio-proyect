@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
     QLineEdit, QPushButton, QListWidget, QListWidgetItem,
     QLabel, QSlider, QTabWidget, QInputDialog, QMessageBox, QMenu
 )
-from PyQt6.QtCore import Qt, QEvent, QThread, pyqtSignal, QTimer, QObject, QStandardPaths, QSettings
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, QTimer, QObject, QStandardPaths, QSettings
 from typing import List, Dict, Optional
 import os
 import random
@@ -123,12 +123,14 @@ class MainWindow(QMainWindow):
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("Buscar música en YouTube...")
         self.search_input.returnPressed.connect(self.perform_search)
-        self.search_input.installEventFilter(self)
-        self.search_input.textEdited.connect(self._hide_recent_searches)
-        self.recent_search_menu = QMenu(self)
 
         self.search_button = QPushButton("Buscar")
         self.search_button.clicked.connect(self.perform_search)
+
+        self.recent_search_button = QPushButton()
+        self.recent_search_button.setEnabled(bool(self.recent_searches))
+        self.recent_search_button.clicked.connect(self._show_recent_searches)
+        self.recent_search_menu = QMenu(self)
 
         self.language_button = QPushButton()
         self.language_button.setFixedWidth(42)
@@ -141,6 +143,7 @@ class MainWindow(QMainWindow):
         
         search_layout.addWidget(self.search_input)
         search_layout.addWidget(self.search_button)
+        search_layout.addWidget(self.recent_search_button)
         search_layout.addWidget(self.language_button)
         search_layout.addWidget(self.dark_mode_button)
         
@@ -272,6 +275,7 @@ class MainWindow(QMainWindow):
         )
         self.search_input.setPlaceholderText(self.text("search_placeholder"))
         self.search_button.setText(self.text("search"))
+        self.recent_search_button.setText(self.text("recent_searches"))
         self.lists_tabs.setTabText(0, self.text("results"))
         for name, widget in self.playlist_lists.items():
             index = self.lists_tabs.indexOf(widget)
@@ -395,31 +399,24 @@ class MainWindow(QMainWindow):
             return
         super().keyPressEvent(event)
 
-    def eventFilter(self, watched, event):
-        if (watched is self.search_input and event.type() == QEvent.Type.MouseButtonPress
-                and not self.search_input.text() and self.recent_searches):
-            QTimer.singleShot(0, self._show_recent_searches)
-        return super().eventFilter(watched, event)
-
     def _show_recent_searches(self):
-        if not self.search_input.hasFocus() or self.search_input.text() or not self.recent_searches:
+        if not self.recent_searches:
             return
         self.recent_search_menu.clear()
         for query in self.recent_searches:
             action = self.recent_search_menu.addAction(query)
             action.triggered.connect(lambda checked=False, value=query: self._select_recent_search(value))
-        self.recent_search_menu.setMinimumWidth(self.search_input.width())
-        position = self.search_input.mapToGlobal(self.search_input.rect().bottomLeft())
+        self.recent_search_menu.setMinimumWidth(self.recent_search_button.width())
+        position = self.recent_search_button.mapToGlobal(
+            self.recent_search_button.rect().bottomLeft()
+        )
         self.recent_search_menu.popup(position)
-
-    def _hide_recent_searches(self, _text: str):
-        self.recent_search_menu.hide()
 
     def _select_recent_search(self, query: str):
         self.recent_search_menu.hide()
         self.search_input.setText(query)
         self.perform_search()
-    
+
     def perform_search(self):
         """Realiza una búsqueda en YouTube"""
         query = self.search_input.text().strip()
@@ -433,11 +430,12 @@ class MainWindow(QMainWindow):
             return
 
         self.lists_tabs.setCurrentWidget(self.results_list)
-        self.recent_searches = [query] + [item for item in self.recent_searches if item.casefold() != query.casefold()]
+        self.recent_searches = [query] + [
+            item for item in self.recent_searches if item.casefold() != query.casefold()
+        ]
         self.recent_searches = self.recent_searches[:10]
         self.settings.setValue("recent_searches", self.recent_searches)
-        self.recent_search_menu.clear()
-        
+        self.recent_search_button.setEnabled(bool(self.recent_searches))
         self.status_label.setText(self.text("searching", query=query))
         self.search_button.setEnabled(False)
         self.results_list.clear()
